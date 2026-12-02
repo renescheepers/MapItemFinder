@@ -13,6 +13,7 @@
 #include "Registry/RemoteCallObjectRegistry.h"
 
 #if !UE_SERVER
+#include "FGMapManager.h"
 #include "Patching/NativeHookManager.h"
 #include "SMapItemFinderOverlay.h"
 #include "UI/FGMapWidget.h"
@@ -722,6 +723,45 @@ void UMapItemFinderSubsystem::InstallMapHooks()
 		MapCDO,
 		reinterpret_cast<void*>(&Hook_MapNativeDestruct),
 		reinterpret_cast<void**>(&GOriginalMapNativeDestruct));
+
+	SUBSCRIBE_METHOD(AFGMapManager::UpdateMapMarker,
+		[](auto& Scope, AFGMapManager* MapManager, const FMapMarker& MapMarker, bool bLocalUpdateOnly)
+		{
+			if (GMapFinderHookSubsystem.IsValid() && MapManager)
+			{
+				if (GMapFinderHookSubsystem->HandleLocalMapMarkerUpdate(MapManager->GetWorld(), MapMarker))
+				{
+					Scope.Cancel();
+				}
+			}
+		});
+}
+
+bool UMapItemFinderSubsystem::HandleLocalMapMarkerUpdate(UWorld* World, const FMapMarker& UpdatedMarker)
+{
+	auto TryUpdatePinList = [World, &UpdatedMarker](TArray<TObjectPtr<UMapItemFinderRepresentation>>& Pins) -> bool
+	{
+		for (UMapItemFinderRepresentation* Pin : Pins)
+		{
+			if (IsValid(Pin) && Pin->GetMapMarker().MarkerGUID == UpdatedMarker.MarkerGUID)
+			{
+				Pin->ApplyCompassViewDistance(UpdatedMarker.CompassViewDistance);
+				if (World)
+				{
+					if (AFGActorRepresentationManager* RepManager = AFGActorRepresentationManager::Get(World))
+					{
+						RepManager->UpdateRepresentation(Pin);
+					}
+				}
+				return true;
+			}
+		}
+		return false;
+	};
+
+	return TryUpdatePinList(ActivePins)
+		|| TryUpdatePinList(ResourceNodePins)
+		|| TryUpdatePinList(MercerSpherePins);
 }
 
 void UMapItemFinderSubsystem::HandleMapOpened(UFGMapWidget* MapWidget)

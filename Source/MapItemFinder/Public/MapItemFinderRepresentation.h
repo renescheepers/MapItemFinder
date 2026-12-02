@@ -25,6 +25,8 @@ public:
 		UWorld* World,
 		const FMapFinderMercerSphere& InSphere);
 
+	void ApplyCompassViewDistance(ECompassViewDistance InDistance);
+
 	virtual FVector GetActorLocation() const override;
 	virtual UTexture2D* GetRepresentationTexture() const override;
 	virtual FText GetRepresentationText() const override;

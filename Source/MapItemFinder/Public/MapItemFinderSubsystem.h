@@ -102,6 +102,7 @@ public:
 #if !UE_SERVER
 	void HandleMapOpened(UFGMapWidget* MapWidget);
 	void HandleMapClosed(UFGMapWidget* MapWidget);
+	bool HandleLocalMapMarkerUpdate(UWorld* World, const struct FMapMarker& UpdatedMarker);
 #endif
 
 private:

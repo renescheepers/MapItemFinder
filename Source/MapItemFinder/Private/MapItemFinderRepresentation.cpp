@@ -275,9 +275,16 @@ FLinearColor UMapItemFinderRepresentation::GetRepresentationColor() const
 	return PinColor;
 }
 
+void UMapItemFinderRepresentation::ApplyCompassViewDistance(ECompassViewDistance InDistance)
+{
+	mMapMarker.CompassViewDistance = InDistance;
+	mCompassViewDistance = InDistance;
+	mShouldShowInCompass = (InDistance != ECompassViewDistance::CVD_Off);
+}
+
 bool UMapItemFinderRepresentation::GetShouldShowInCompass() const
 {
-	return false;
+	return mMapMarker.CompassViewDistance != ECompassViewDistance::CVD_Off;
 }
 
 bool UMapItemFinderRepresentation::GetShouldShowOnMap() const
