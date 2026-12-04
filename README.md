@@ -1,5 +1,7 @@
 # Map Item Finder
 
+> Find where items are made or stored on the in-game map, plus filter resource nodes and collectibles.
+
 Available on the Satisfactory Mod Repository: **[ficsit.app/mod/MapItemFinder](https://ficsit.app/mod/MapItemFinder)** (installable via Satisfactory Mod Manager).
 
 Ever forget where you set up that one factory 30 hours ago, or which random container you dumped your Mercer Spheres into?
