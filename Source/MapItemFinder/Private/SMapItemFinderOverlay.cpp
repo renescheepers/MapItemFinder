@@ -576,20 +576,6 @@ void SMapItemFinderOverlay::RebuildCollectibleFilterBar()
 		]
 	];
 
-	CollectibleFilterBox->AddSlot()
-	[
-		SNew(SButton)
-		.ButtonStyle(&GetFlatButtonStyle())
-		.ContentPadding(FMargin(6.0f, 3.0f))
-		.ButtonColorAndOpacity(this, &SMapItemFinderOverlay::GetAllCollectiblesButtonColor)
-		.OnClicked(this, &SMapItemFinderOverlay::OnToggleAllCollectiblesClicked)
-		[
-			SNew(STextBlock)
-			.Text(FText::FromString(TEXT("All")))
-			.ColorAndOpacity(ColorTextPrimary)
-		]
-	];
-
 	auto AddCollectibleChip = [this](const TCHAR* Label, EMapFinderCollectibleKind Kind)
 	{
 		CollectibleFilterBox->AddSlot()
