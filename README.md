@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="logo.png" alt="Map Item Finder logo" width="160" />
+</p>
+
 # Map Item Finder
 
 > Find where items are made or stored on the in-game map, plus filter resource nodes and collectibles.
