@@ -1,6 +1,8 @@
 # Map Item Finder
 
-A lightweight Satisfactory (SML `^3.12.1`, SMM `v3.2.0`) mod that adds a search bar to the in-game map so you can find where any item is **produced**, **extracted**, or **stored** (containers & Dimensional Depots) across multiplayer and dedicated servers.
+Available on the Satisfactory Mod Repository: **[ficsit.app/mod/MapItemFinder](https://ficsit.app/mod/MapItemFinder)** (installable via Satisfactory Mod Manager).
+
+A lightweight Satisfactory (SML `^3.12.1`, SMM `v3.2.0`) mod that adds a right-hand **Finder** sidebar to the in-game map so you can find where any item is **produced**, **extracted**, or **stored** (containers & Dimensional Depots), plus filter **resource nodes** and **collectibles** across singleplayer, multiplayer, and dedicated servers.
 
 ## How it works
 
