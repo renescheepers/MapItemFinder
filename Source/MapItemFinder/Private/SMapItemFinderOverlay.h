@@ -2,6 +2,7 @@
 
 #if !UE_SERVER
 
+#include "Animation/CurveSequence.h"
 #include "CoreMinimal.h"
 #include "MapItemFinderTypes.h"
 #include "Resources/FGItemDescriptor.h"
@@ -80,6 +81,8 @@ private:
 	FSlateColor GetNodeFilterButtonColor(TSubclassOf<UFGItemDescriptor> ResourceClass) const;
 	FSlateColor GetAllCollectiblesButtonColor() const;
 	FSlateColor GetCollectibleFilterButtonColor(EMapFinderCollectibleKind Kind) const;
+	FLinearColor GetOpenColorAndOpacity() const;
+	TOptional<FSlateRenderTransform> GetOpenRenderTransform() const;
 
 	TWeakObjectPtr<UWorld> WorldPtr;
 	TWeakObjectPtr<UMapItemFinderSubsystem> SubsystemPtr;
@@ -95,6 +98,9 @@ private:
 	TSharedPtr<STextBlock> StatusText;
 	TSharedPtr<SWrapBox> ResourceNodeFilterBox;
 	TSharedPtr<SWrapBox> CollectibleFilterBox;
+
+	FCurveSequence OpenAnimation;
+	FCurveHandle OpenCurve;
 };
 
 #endif

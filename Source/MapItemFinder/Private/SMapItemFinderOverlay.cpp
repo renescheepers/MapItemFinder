@@ -117,9 +117,15 @@ void SMapItemFinderOverlay::Construct(const FArguments& InArgs)
 		+ SOverlay::Slot()
 		.HAlign(HAlign_Right)
 		.VAlign(VAlign_Fill)
-		.Padding(FMargin(0.0f, 148.0f, 22.0f, 210.0f))
+		.Padding(FMargin(0.0f, 148.0f, 40.0f, 270.0f))
 		[
-			SNew(SVerticalBox)
+			SNew(SBorder)
+			.BorderImage(FCoreStyle::Get().GetBrush("NoBrush"))
+			.Padding(FMargin(0.0f))
+			.ColorAndOpacity(this, &SMapItemFinderOverlay::GetOpenColorAndOpacity)
+			.RenderTransform(this, &SMapItemFinderOverlay::GetOpenRenderTransform)
+			[
+				SNew(SVerticalBox)
 
 			// Right-aligned toggle button mirroring native "Hide Menu" on the left
 			+ SVerticalBox::Slot()
@@ -364,8 +370,13 @@ void SMapItemFinderOverlay::Construct(const FArguments& InArgs)
 					]
 				]
 			]
+			]
 		]
 	];
+
+	OpenAnimation = FCurveSequence();
+	OpenCurve = OpenAnimation.AddCurve(0.0f, 0.22f, ECurveEaseFunction::QuadOut);
+	OpenAnimation.Play(AsShared());
 
 	RebuildCollectibleFilterBar();
 
@@ -1001,6 +1012,18 @@ FSlateColor SMapItemFinderOverlay::GetCollectibleFilterButtonColor(EMapFinderCol
 	return bIsSelected
 		? FSlateColor(ColorAccentOrange)
 		: FSlateColor(ColorChipUnselected);
+}
+
+FLinearColor SMapItemFinderOverlay::GetOpenColorAndOpacity() const
+{
+	const float Alpha = OpenCurve.GetLerp();
+	return FLinearColor(1.0f, 1.0f, 1.0f, Alpha);
+}
+
+TOptional<FSlateRenderTransform> SMapItemFinderOverlay::GetOpenRenderTransform() const
+{
+	const float Alpha = OpenCurve.GetLerp();
+	return FSlateRenderTransform(FVector2D(28.0f * (1.0f - Alpha), 0.0f));
 }
 
 #endif
