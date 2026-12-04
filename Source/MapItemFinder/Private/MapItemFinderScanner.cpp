@@ -2,10 +2,12 @@
 
 #include "EngineUtils.h"
 #include "FGBuildableSubsystem.h"
+#include "FGDropPod.h"
 #include "FGInventoryComponent.h"
 #include "FGItemPickup.h"
 #include "FGItemPickup_Spawnable.h"
 #include "FGRecipe.h"
+#include "FGScannableSubsystem.h"
 #include "ItemAmount.h"
 #include "Buildables/FGBuildableManufacturer.h"
 #include "Buildables/FGBuildableResourceExtractorBase.h"
@@ -94,6 +96,193 @@ namespace
 		case EMapFinderResultKind::Stored:
 		default:
 			return FString::Printf(TEXT("[Stored] %s (%d items)"), *CountPrefix, Cluster.ItemCount);
+		}
+	}
+	bool ClassifyCollectibleItem(
+		TSubclassOf<UFGItemDescriptor> ItemClass,
+		EMapFinderCollectibleKind& OutKind)
+	{
+		if (!ItemClass)
+		{
+			return false;
+		}
+
+		const FString ClassName = ItemClass->GetName();
+		const FString PathName = ItemClass->GetPathName();
+
+		if (ClassName.Equals(TEXT("Desc_WAT2_C"), ESearchCase::IgnoreCase)
+			|| ClassName.Contains(TEXT("WAT2"))
+			|| PathName.Contains(TEXT("Desc_WAT2")))
+		{
+			OutKind = EMapFinderCollectibleKind::MercerSphere;
+			return true;
+		}
+		if (ClassName.Equals(TEXT("Desc_WAT1_C"), ESearchCase::IgnoreCase)
+			|| ClassName.Contains(TEXT("WAT1"))
+			|| PathName.Contains(TEXT("Desc_WAT1")))
+		{
+			OutKind = EMapFinderCollectibleKind::Somersloop;
+			return true;
+		}
+		if (ClassName.Equals(TEXT("Desc_Crystal_mk3_C"), ESearchCase::IgnoreCase)
+			|| PathName.Contains(TEXT("Desc_Crystal_mk3.")))
+		{
+			OutKind = EMapFinderCollectibleKind::PowerSlugPurple;
+			return true;
+		}
+		if (ClassName.Equals(TEXT("Desc_Crystal_mk2_C"), ESearchCase::IgnoreCase)
+			|| PathName.Contains(TEXT("Desc_Crystal_mk2.")))
+		{
+			OutKind = EMapFinderCollectibleKind::PowerSlugYellow;
+			return true;
+		}
+		if (ClassName.Equals(TEXT("Desc_Crystal_C"), ESearchCase::IgnoreCase)
+			|| PathName.EndsWith(TEXT("/Desc_Crystal.Desc_Crystal_C"), ESearchCase::IgnoreCase))
+		{
+			OutKind = EMapFinderCollectibleKind::PowerSlugBlue;
+			return true;
+		}
+		if (ClassName.Equals(TEXT("Desc_HardDrive_C"), ESearchCase::IgnoreCase)
+			|| PathName.Contains(TEXT("Desc_HardDrive.")))
+		{
+			OutKind = EMapFinderCollectibleKind::CrashSite;
+			return true;
+		}
+		if (ClassName.Equals(TEXT("Desc_Shroom_C"), ESearchCase::IgnoreCase)
+			|| PathName.Contains(TEXT("Desc_Shroom.")))
+		{
+			OutKind = EMapFinderCollectibleKind::BaconAgaric;
+			return true;
+		}
+		return false;
+	}
+
+	bool ClassifyCollectibleActorClass(
+		UClass* ActorClass,
+		EMapFinderCollectibleKind& OutKind)
+	{
+		if (!ActorClass)
+		{
+			return false;
+		}
+
+		const FString ClassName = ActorClass->GetName();
+		if (ClassName.Contains(TEXT("WAT2")))
+		{
+			OutKind = EMapFinderCollectibleKind::MercerSphere;
+			return true;
+		}
+		if (ClassName.Contains(TEXT("WAT1")))
+		{
+			OutKind = EMapFinderCollectibleKind::Somersloop;
+			return true;
+		}
+		if (ClassName.Contains(TEXT("Crystal_mk3")))
+		{
+			OutKind = EMapFinderCollectibleKind::PowerSlugPurple;
+			return true;
+		}
+		if (ClassName.Contains(TEXT("Crystal_mk2")))
+		{
+			OutKind = EMapFinderCollectibleKind::PowerSlugYellow;
+			return true;
+		}
+		if (ClassName.Equals(TEXT("BP_Crystal_C"), ESearchCase::IgnoreCase))
+		{
+			OutKind = EMapFinderCollectibleKind::PowerSlugBlue;
+			return true;
+		}
+		if (ClassName.Contains(TEXT("Shroom")))
+		{
+			OutKind = EMapFinderCollectibleKind::BaconAgaric;
+			return true;
+		}
+		return false;
+	}
+
+	TSubclassOf<UFGItemDescriptor> ResolveFallbackCollectibleItemClass(
+		EMapFinderCollectibleKind Kind,
+		TMap<EMapFinderCollectibleKind, TSubclassOf<UFGItemDescriptor>>& KnownClasses)
+	{
+		if (const TSubclassOf<UFGItemDescriptor>* Existing = KnownClasses.Find(Kind))
+		{
+			return *Existing;
+		}
+
+		const TCHAR* AssetPath = nullptr;
+		switch (Kind)
+		{
+		case EMapFinderCollectibleKind::MercerSphere:
+			AssetPath = TEXT("/Game/FactoryGame/Prototype/WAT/Desc_WAT2.Desc_WAT2_C");
+			break;
+		case EMapFinderCollectibleKind::Somersloop:
+			AssetPath = TEXT("/Game/FactoryGame/Prototype/WAT/Desc_WAT1.Desc_WAT1_C");
+			break;
+		case EMapFinderCollectibleKind::PowerSlugBlue:
+			AssetPath = TEXT("/Game/FactoryGame/Resource/Environment/Crystal/Desc_Crystal.Desc_Crystal_C");
+			break;
+		case EMapFinderCollectibleKind::PowerSlugYellow:
+			AssetPath = TEXT("/Game/FactoryGame/Resource/Environment/Crystal/Desc_Crystal_mk2.Desc_Crystal_mk2_C");
+			break;
+		case EMapFinderCollectibleKind::PowerSlugPurple:
+			AssetPath = TEXT("/Game/FactoryGame/Resource/Environment/Crystal/Desc_Crystal_mk3.Desc_Crystal_mk3_C");
+			break;
+		case EMapFinderCollectibleKind::CrashSite:
+			AssetPath = TEXT("/Game/FactoryGame/Resource/Environment/CrashSites/Desc_HardDrive.Desc_HardDrive_C");
+			break;
+		case EMapFinderCollectibleKind::BaconAgaric:
+			AssetPath = TEXT("/Game/FactoryGame/Resource/Environment/DesertShroom/Desc_Shroom.Desc_Shroom_C");
+			break;
+		}
+
+		TSubclassOf<UFGItemDescriptor> Loaded;
+		if (AssetPath)
+		{
+			Loaded = LoadClass<UFGItemDescriptor>(nullptr, AssetPath);
+		}
+		KnownClasses.Add(Kind, Loaded);
+		return Loaded;
+	}
+
+	bool IsNearAnyLocation(const TArray<FVector>& Locations, const FVector& Candidate, float RadiusSq)
+	{
+		for (const FVector& Existing : Locations)
+		{
+			if (FVector::DistSquared(Existing, Candidate) <= RadiusSq)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	FString FormatDropPodDetail(const AFGDropPod* DropPod)
+	{
+		if (!DropPod)
+		{
+			return FString();
+		}
+		if (DropPod->HasBeenOpened())
+		{
+			return TEXT("Opened — Hard Drive inside");
+		}
+
+		const FFGDropPodUnlockCost Cost = DropPod->GetUnlockCost();
+		switch (Cost.CostType)
+		{
+		case EFGDropPodUnlockCostType::None:
+			return TEXT("Free");
+		case EFGDropPodUnlockCostType::Power:
+			return FString::Printf(TEXT("Needs %d MW"), static_cast<int32>(FMath::RoundToInt(Cost.PowerConsumption)));
+		case EFGDropPodUnlockCostType::Item:
+			if (Cost.ItemCost.ItemClass)
+			{
+				const FString ReqName = UFGItemDescriptor::GetItemName(Cost.ItemCost.ItemClass).ToString();
+				return FString::Printf(TEXT("Needs %dx %s"), FMath::Max(1, Cost.ItemCost.Amount), *ReqName);
+			}
+			return TEXT("Needs item");
+		default:
+			return FString();
 		}
 	}
 }
@@ -214,52 +403,238 @@ TArray<FMapFinderResourceNode> FMapItemFinderScanner::ScanResourceNodes(UWorld* 
 	return OutNodes;
 }
 
-TArray<FMapFinderMercerSphere> FMapItemFinderScanner::ScanMercerSpheres(UWorld* World)
+TArray<FMapFinderCollectible> FMapItemFinderScanner::ScanCollectibles(UWorld* World, int32 KindMask)
 {
-	TArray<FMapFinderMercerSphere> OutSpheres;
-	if (!World)
+	TArray<FMapFinderCollectible> OutCollectibles;
+	if (!World || KindMask == 0)
 	{
-		return OutSpheres;
+		return OutCollectibles;
 	}
 
-	auto IsMercerSphereClass = [](TSubclassOf<UFGItemDescriptor> ItemClass) -> bool
+	const bool bHasAuthority = (World->GetNetMode() != NM_Client);
+	AFGScannableSubsystem* ScannableSubsystem = bHasAuthority ? AFGScannableSubsystem::Get(World) : nullptr;
+	constexpr float DedupRadiusSq = 50.0f * 50.0f;
+
+	TMap<EMapFinderCollectibleKind, TSubclassOf<UFGItemDescriptor>> KnownItemClasses;
+
+	const int32 PickupKindsMask = KindMask & ~MapFinderCollectibles::KindToMask(EMapFinderCollectibleKind::CrashSite);
+	if (PickupKindsMask != 0)
 	{
-		if (!ItemClass)
+		TSet<FGuid> HandledPickupGuids;
+		TArray<FVector> HandledPickupLocations;
+
+		for (TActorIterator<AFGItemPickup> It(World); It; ++It)
 		{
-			return false;
+			AFGItemPickup* Pickup = *It;
+			if (!IsValid(Pickup) || Pickup->IsA<AFGItemPickup_Spawnable>())
+			{
+				continue;
+			}
+
+			const FGuid PickupGuid = Pickup->GetItemPickupGuid();
+			if (PickupGuid.IsValid())
+			{
+				HandledPickupGuids.Add(PickupGuid);
+			}
+			const FVector Location = Pickup->GetActorLocation();
+			HandledPickupLocations.Add(Location);
+
+			if (Pickup->IsPickedUp())
+			{
+				continue;
+			}
+
+			const TSubclassOf<UFGItemDescriptor> ItemClass = Pickup->GetPickupItemClass();
+			EMapFinderCollectibleKind Kind;
+			if (!ClassifyCollectibleItem(ItemClass, Kind))
+			{
+				continue;
+			}
+			if ((PickupKindsMask & MapFinderCollectibles::KindToMask(Kind)) == 0)
+			{
+				continue;
+			}
+
+			KnownItemClasses.Add(Kind, ItemClass);
+
+			FMapFinderCollectible Entry;
+			Entry.Location = Location;
+			Entry.ItemClass = ItemClass;
+			Entry.Kind = Kind;
+			Entry.Count = FMath::Max(1, Pickup->GetNumItems());
+			OutCollectibles.Add(MoveTemp(Entry));
 		}
-		const FString ClassName = ItemClass->GetName();
-		return ClassName.Contains(TEXT("WAT2")) || ItemClass->GetPathName().Contains(TEXT("Desc_WAT2"));
-	};
 
-	TSubclassOf<UFGItemDescriptor> MercerClass;
+		if (ScannableSubsystem)
+		{
+			for (const FWorldScannableData& Data : ScannableSubsystem->GetAvailableItemPickups())
+			{
+				if (Data.ActorGuid.IsValid() && HandledPickupGuids.Contains(Data.ActorGuid))
+				{
+					continue;
+				}
+				if (Data.ActorGuid.IsValid() && !ScannableSubsystem->DoesPickupExist(Data.ActorGuid))
+				{
+					continue;
+				}
+				if (AActor* LoadedActor = Data.Actor.Get())
+				{
+					if (const AFGItemPickup* LoadedPickup = Cast<AFGItemPickup>(LoadedActor))
+					{
+						if (LoadedPickup->IsPickedUp() || LoadedPickup->IsA<AFGItemPickup_Spawnable>())
+						{
+							continue;
+						}
+					}
+				}
+				if (Data.ActorClass && Data.ActorClass->IsChildOf(AFGItemPickup_Spawnable::StaticClass()))
+				{
+					continue;
+				}
 
-	for (TActorIterator<AFGItemPickup> It(World); It; ++It)
+				TSubclassOf<UFGItemDescriptor> ItemClass;
+				if (Data.ActorClass)
+				{
+					if (const AFGItemPickup* PickupCDO = Cast<AFGItemPickup>(Data.ActorClass->GetDefaultObject()))
+					{
+						ItemClass = PickupCDO->GetPickupItemClass();
+					}
+				}
+
+				EMapFinderCollectibleKind Kind;
+				const bool bClassified = ItemClass
+					? ClassifyCollectibleItem(ItemClass, Kind)
+					: ClassifyCollectibleActorClass(Data.ActorClass.Get(), Kind);
+				if (!bClassified || (PickupKindsMask & MapFinderCollectibles::KindToMask(Kind)) == 0)
+				{
+					continue;
+				}
+
+				if (IsNearAnyLocation(HandledPickupLocations, Data.ActorLocation, DedupRadiusSq))
+				{
+					continue;
+				}
+				HandledPickupLocations.Add(Data.ActorLocation);
+
+				if (ItemClass)
+				{
+					KnownItemClasses.Add(Kind, ItemClass);
+				}
+				else
+				{
+					ItemClass = ResolveFallbackCollectibleItemClass(Kind, KnownItemClasses);
+				}
+
+				FMapFinderCollectible Entry;
+				Entry.Location = Data.ActorLocation;
+				Entry.ItemClass = ItemClass;
+				Entry.Kind = Kind;
+				Entry.Count = 1;
+				OutCollectibles.Add(MoveTemp(Entry));
+			}
+		}
+	}
+
+	if ((KindMask & MapFinderCollectibles::KindToMask(EMapFinderCollectibleKind::CrashSite)) != 0)
 	{
-		AFGItemPickup* Pickup = *It;
-		if (!IsValid(Pickup) || Pickup->IsA<AFGItemPickup_Spawnable>() || Pickup->IsPickedUp())
+		TSet<FGuid> HandledDropPodGuids;
+		TArray<FVector> HandledDropPodLocations;
+
+		for (TActorIterator<AFGDropPod> It(World); It; ++It)
 		{
-			continue;
+			AFGDropPod* DropPod = *It;
+			if (!IsValid(DropPod))
+			{
+				continue;
+			}
+
+			const FGuid PodGuid = DropPod->GetDropPodGuid();
+			if (PodGuid.IsValid())
+			{
+				HandledDropPodGuids.Add(PodGuid);
+			}
+			const FVector Location = DropPod->GetActorLocation();
+			HandledDropPodLocations.Add(Location);
+
+			if (DropPod->HasBeenLooted()
+				|| (ScannableSubsystem && PodGuid.IsValid() && ScannableSubsystem->HasDropPodBeenLooted(PodGuid)))
+			{
+				continue;
+			}
+
+			TSubclassOf<UFGItemDescriptor> RewardClass = DropPod->GetUnlockRewardClass();
+			if (RewardClass)
+			{
+				KnownItemClasses.Add(EMapFinderCollectibleKind::CrashSite, RewardClass);
+			}
+			else
+			{
+				RewardClass = ResolveFallbackCollectibleItemClass(EMapFinderCollectibleKind::CrashSite, KnownItemClasses);
+			}
+
+			FMapFinderCollectible Entry;
+			Entry.Location = Location;
+			Entry.ItemClass = RewardClass;
+			Entry.Kind = EMapFinderCollectibleKind::CrashSite;
+			Entry.Count = 1;
+			Entry.bOpened = DropPod->HasBeenOpened();
+			Entry.Detail = FormatDropPodDetail(DropPod);
+			OutCollectibles.Add(MoveTemp(Entry));
 		}
 
-		const TSubclassOf<UFGItemDescriptor> ItemClass = Pickup->GetPickupItemClass();
-		if (!IsMercerSphereClass(ItemClass))
+		if (ScannableSubsystem)
 		{
-			continue;
-		}
+			for (const FWorldScannableData& Data : ScannableSubsystem->GetAvailableDropPods())
+			{
+				if (Data.ActorGuid.IsValid() && HandledDropPodGuids.Contains(Data.ActorGuid))
+				{
+					continue;
+				}
+				if (Data.ActorGuid.IsValid() && ScannableSubsystem->HasDropPodBeenLooted(Data.ActorGuid))
+				{
+					continue;
+				}
+				if (AActor* LoadedActor = Data.Actor.Get())
+				{
+					if (const AFGDropPod* LoadedPod = Cast<AFGDropPod>(LoadedActor))
+					{
+						if (LoadedPod->HasBeenLooted())
+						{
+							continue;
+						}
+					}
+				}
+				if (IsNearAnyLocation(HandledDropPodLocations, Data.ActorLocation, DedupRadiusSq))
+				{
+					continue;
+				}
+				HandledDropPodLocations.Add(Data.ActorLocation);
 
-		if (!MercerClass)
-		{
-			MercerClass = ItemClass;
-		}
+				TSubclassOf<UFGItemDescriptor> RewardClass;
+				if (Data.ActorClass)
+				{
+					if (const AFGDropPod* PodCDO = Cast<AFGDropPod>(Data.ActorClass->GetDefaultObject()))
+					{
+						RewardClass = PodCDO->GetUnlockRewardClass();
+					}
+				}
+				if (RewardClass)
+				{
+					KnownItemClasses.Add(EMapFinderCollectibleKind::CrashSite, RewardClass);
+				}
+				else
+				{
+					RewardClass = ResolveFallbackCollectibleItemClass(EMapFinderCollectibleKind::CrashSite, KnownItemClasses);
+				}
 
-		FMapFinderMercerSphere Entry;
-		Entry.Location = Pickup->GetActorLocation();
-		Entry.ItemClass = ItemClass;
-		Entry.Count = FMath::Max(1, Pickup->GetNumItems());
-		Entry.bInStorage = false;
-		Entry.bInDepot = false;
-		OutSpheres.Add(Entry);
+				FMapFinderCollectible Entry;
+				Entry.Location = Data.ActorLocation;
+				Entry.ItemClass = RewardClass;
+				Entry.Kind = EMapFinderCollectibleKind::CrashSite;
+				Entry.Count = 1;
+				OutCollectibles.Add(MoveTemp(Entry));
+			}
+		}
 	}
 
 	if (AFGBuildableSubsystem* BuildableSubsystem = AFGBuildableSubsystem::Get(World))
@@ -279,44 +654,82 @@ TArray<FMapFinderMercerSphere> FMapItemFinderScanner::ScanMercerSpheres(UWorld* 
 				continue;
 			}
 
-			int32 Count = 0;
-			TSubclassOf<UFGItemDescriptor> FoundClass = MercerClass;
-			if (MercerClass)
+			TMap<EMapFinderCollectibleKind, TPair<TSubclassOf<UFGItemDescriptor>, int32>> StorageTotals;
+			TArray<FInventoryStack> Stacks;
+			Inventory->GetInventoryStacks(Stacks);
+			for (const FInventoryStack& Stack : Stacks)
 			{
-				Count = Inventory->GetNumItems(MercerClass);
-			}
-			else
-			{
-				TArray<FInventoryStack> Stacks;
-				Inventory->GetInventoryStacks(Stacks);
-				for (const FInventoryStack& Stack : Stacks)
+				if (Stack.NumItems <= 0)
 				{
-					const TSubclassOf<UFGItemDescriptor> StackClass = Stack.Item.GetItemClass();
-					if (IsMercerSphereClass(StackClass))
-					{
-						FoundClass = StackClass;
-						MercerClass = StackClass;
-						Count += Stack.NumItems;
-					}
+					continue;
 				}
+
+				const TSubclassOf<UFGItemDescriptor> StackClass = Stack.Item.GetItemClass();
+				EMapFinderCollectibleKind Kind;
+				if (!ClassifyCollectibleItem(StackClass, Kind))
+				{
+					continue;
+				}
+				if ((KindMask & MapFinderCollectibles::KindToMask(Kind)) == 0)
+				{
+					continue;
+				}
+
+				TPair<TSubclassOf<UFGItemDescriptor>, int32>& Total = StorageTotals.FindOrAdd(Kind);
+				if (!Total.Key)
+				{
+					Total.Key = StackClass;
+				}
+				Total.Value += Stack.NumItems;
 			}
 
-			if (Count <= 0)
+			if (StorageTotals.Num() == 0)
 			{
 				continue;
 			}
 
-			FMapFinderMercerSphere Entry;
-			Entry.Location = Storage->GetActorLocation();
-			Entry.ItemClass = FoundClass;
-			Entry.Count = Count;
-			Entry.bInStorage = true;
-			Entry.bInDepot = Storage->IsA<AFGCentralStorageContainer>();
-			OutSpheres.Add(Entry);
+			const FVector StorageLocation = Storage->GetActorLocation();
+			const bool bIsDepot = Storage->IsA<AFGCentralStorageContainer>();
+			for (const TPair<EMapFinderCollectibleKind, TPair<TSubclassOf<UFGItemDescriptor>, int32>>& Pair : StorageTotals)
+			{
+				FMapFinderCollectible Entry;
+				Entry.Location = StorageLocation;
+				Entry.ItemClass = Pair.Value.Key;
+				Entry.Kind = Pair.Key;
+				Entry.Count = Pair.Value.Value;
+				Entry.bInStorage = true;
+				Entry.bInDepot = bIsDepot;
+				OutCollectibles.Add(MoveTemp(Entry));
+			}
 		}
 	}
 
-	return OutSpheres;
+	OutCollectibles.Sort([](const FMapFinderCollectible& A, const FMapFinderCollectible& B)
+	{
+		if (A.Kind != B.Kind)
+		{
+			return static_cast<uint8>(A.Kind) < static_cast<uint8>(B.Kind);
+		}
+		if (A.bInStorage != B.bInStorage)
+		{
+			return !A.bInStorage && B.bInStorage;
+		}
+		if (A.bInDepot != B.bInDepot)
+		{
+			return !A.bInDepot && B.bInDepot;
+		}
+		if (!FMath::IsNearlyEqual(A.Location.X, B.Location.X, 1.0))
+		{
+			return A.Location.X < B.Location.X;
+		}
+		if (!FMath::IsNearlyEqual(A.Location.Y, B.Location.Y, 1.0))
+		{
+			return A.Location.Y < B.Location.Y;
+		}
+		return A.Location.Z < B.Location.Z;
+	});
+
+	return OutCollectibles;
 }
 
 TArray<FMapFinderCluster> FMapItemFinderScanner::ScanWorldForItem(

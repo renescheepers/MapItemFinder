@@ -72,17 +72,22 @@ public:
 	bool IsResourceNodeFilterSelected(TSubclassOf<UFGItemDescriptor> ResourceClass) const;
 	void ClearResourceNodePins(UWorld* World);
 
-	void RequestMercerSpheres(UWorld* World);
-	void HandleMercerSpheresChunk(
+	void RequestCollectibles(UWorld* World);
+	void HandleCollectiblesChunk(
 		UWorld* World,
 		int32 RequestId,
-		const TArray<FMapFinderMercerSphere>& SpheresChunk,
+		const TArray<FMapFinderCollectible>& CollectiblesChunk,
 		bool bReset,
 		bool bIsFinal,
 		bool bFromServer = true);
-	void SetShowMercerSpheres(UWorld* World, bool bEnable);
-	void ClearMercerSpherePins(UWorld* World);
-	bool GetShowMercerSpheres() const { return bShowMercerSpheres; }
+	void SetShowCollectibles(UWorld* World, bool bEnable);
+	void ToggleAllCollectibles(UWorld* World);
+	void ClearCollectibleSelection(UWorld* World);
+	void ToggleCollectibleFilter(UWorld* World, EMapFinderCollectibleKind Kind);
+	bool IsAllCollectiblesSelected() const;
+	bool IsCollectibleFilterSelected(EMapFinderCollectibleKind Kind) const;
+	void ClearCollectiblePins(UWorld* World);
+	bool GetShowCollectibles() const { return bShowCollectibles; }
 
 	void SetFilters(UWorld* World, bool bInShowProduced, bool bInShowStored);
 	void ClearPins(UWorld* World);
@@ -109,7 +114,7 @@ private:
 	void RemoveActivePinsFromMap(UWorld* World);
 	void RebuildPins(UWorld* World);
 	void RebuildResourceNodePins(UWorld* World);
-	void RebuildMercerSpherePins(UWorld* World);
+	void RebuildCollectiblePins(UWorld* World);
 
 #if !UE_SERVER
 	void InstallMapHooks();
@@ -127,7 +132,7 @@ private:
 	TArray<TObjectPtr<UMapItemFinderRepresentation>> ResourceNodePins;
 
 	UPROPERTY()
-	TArray<TObjectPtr<UMapItemFinderRepresentation>> MercerSpherePins;
+	TArray<TObjectPtr<UMapItemFinderRepresentation>> CollectiblePins;
 
 	UPROPERTY()
 	TSet<TSubclassOf<UFGItemDescriptor>> SelectedItemClasses;
@@ -145,21 +150,22 @@ private:
 	TArray<FMapFinderResourceNode> PendingResourceNodes;
 
 	UPROPERTY()
-	TArray<FMapFinderMercerSphere> CachedMercerSpheres;
+	TArray<FMapFinderCollectible> CachedCollectibles;
 
 	UPROPERTY()
-	TArray<FMapFinderMercerSphere> PendingMercerSpheres;
+	TArray<FMapFinderCollectible> PendingCollectibles;
 
 	TMap<TSubclassOf<UFGItemDescriptor>, TArray<FMapFinderCluster>> ResultsByItem;
 	TMap<TSubclassOf<UFGItemDescriptor>, int32> ItemRequestIds;
 	int32 NextSearchRequestId = 0;
 	int32 LastProducedItemsRequestId = 0;
 	int32 LastResourceNodesRequestId = 0;
-	int32 LastMercerSpheresRequestId = 0;
+	int32 LastCollectiblesRequestId = 0;
+	int32 SelectedCollectibleMask = 0;
 	bool bFinderModeActive = false;
 	bool bShowProduced = true;
 	bool bShowStored = true;
 	bool bShowResourceNodes = false;
 	bool bShowAllResourceNodes = false;
-	bool bShowMercerSpheres = false;
+	bool bShowCollectibles = false;
 };

@@ -49,7 +49,7 @@ void UMapItemFinderSubsystem::Deinitialize()
 	{
 		ClearPins(World);
 		ClearResourceNodePins(World);
-		ClearMercerSpherePins(World);
+		ClearCollectiblePins(World);
 	}
 	Super::Deinitialize();
 }
@@ -62,7 +62,7 @@ void UMapItemFinderSubsystem::SetFinderMode(UWorld* World, bool bEnableFinder)
 	{
 		RemoveActivePinsFromMap(World);
 		ClearResourceNodePins(World);
-		ClearMercerSpherePins(World);
+		ClearCollectiblePins(World);
 		return;
 	}
 
@@ -82,13 +82,13 @@ void UMapItemFinderSubsystem::SetFinderMode(UWorld* World, bool bEnableFinder)
 			}
 			RequestResourceNodes(World);
 		}
-		if (bShowMercerSpheres)
+		if (bShowCollectibles && SelectedCollectibleMask != 0)
 		{
-			if (CachedMercerSpheres.Num() > 0)
+			if (CachedCollectibles.Num() > 0)
 			{
-				RebuildMercerSpherePins(World);
+				RebuildCollectiblePins(World);
 			}
-			RequestMercerSpheres(World);
+			RequestCollectibles(World);
 		}
 	}
 }
@@ -246,9 +246,9 @@ namespace
 		return true;
 	}
 
-	bool AreMercerSphereListsEqual(
-		const TArray<FMapFinderMercerSphere>& A,
-		const TArray<FMapFinderMercerSphere>& B)
+	bool AreCollectibleListsEqual(
+		const TArray<FMapFinderCollectible>& A,
+		const TArray<FMapFinderCollectible>& B)
 	{
 		if (A.Num() != B.Num())
 		{
@@ -256,16 +256,27 @@ namespace
 		}
 		for (int32 i = 0; i < A.Num(); ++i)
 		{
-			if (A[i].ItemClass != B[i].ItemClass
+			if (A[i].Kind != B[i].Kind
+				|| A[i].ItemClass != B[i].ItemClass
 				|| A[i].Count != B[i].Count
 				|| A[i].bInStorage != B[i].bInStorage
 				|| A[i].bInDepot != B[i].bInDepot
+				|| A[i].bOpened != B[i].bOpened
+				|| A[i].Detail != B[i].Detail
 				|| !A[i].Location.Equals(B[i].Location, 1.0f))
 			{
 				return false;
 			}
 		}
 		return true;
+	}
+
+	FIntVector QuantizePinLocation(const FVector& Loc)
+	{
+		return FIntVector(
+			static_cast<int32>(FMath::RoundToInt(Loc.X / 10.0)),
+			static_cast<int32>(FMath::RoundToInt(Loc.Y / 10.0)),
+			static_cast<int32>(FMath::RoundToInt(Loc.Z / 10.0)));
 	}
 }
 
@@ -444,95 +455,177 @@ void UMapItemFinderSubsystem::RebuildResourceNodePins(UWorld* World)
 	}
 }
 
-void UMapItemFinderSubsystem::RequestMercerSpheres(UWorld* World)
+void UMapItemFinderSubsystem::RequestCollectibles(UWorld* World)
 {
 	if (!World)
 	{
 		return;
 	}
 
-	const int32 RequestId = ++LastMercerSpheresRequestId;
+	if (SelectedCollectibleMask == 0)
+	{
+		++LastCollectiblesRequestId;
+		CachedCollectibles.Empty();
+		PendingCollectibles.Empty();
+		ClearCollectiblePins(World);
+		return;
+	}
+
+	const int32 RequestId = ++LastCollectiblesRequestId;
+	const int32 KindMask = SelectedCollectibleMask;
 
 	if (AFGPlayerController* PC = Cast<AFGPlayerController>(World->GetFirstPlayerController()))
 	{
 		if (UMapItemFinderRCO* RCO = PC->GetRemoteCallObjectOfClass<UMapItemFinderRCO>())
 		{
-			RCO->Server_RequestMercerSpheres(RequestId);
+			RCO->Server_RequestCollectibles(RequestId, KindMask);
 			return;
 		}
 	}
 
-	const TArray<FMapFinderMercerSphere> LocalSpheres = FMapItemFinderScanner::ScanMercerSpheres(World);
-	HandleMercerSpheresChunk(World, RequestId, LocalSpheres, true, true, false);
+	const TArray<FMapFinderCollectible> LocalCollectibles = FMapItemFinderScanner::ScanCollectibles(World, KindMask);
+	HandleCollectiblesChunk(World, RequestId, LocalCollectibles, true, true, false);
 }
 
-void UMapItemFinderSubsystem::HandleMercerSpheresChunk(
+void UMapItemFinderSubsystem::HandleCollectiblesChunk(
 	UWorld* World,
 	int32 RequestId,
-	const TArray<FMapFinderMercerSphere>& SpheresChunk,
+	const TArray<FMapFinderCollectible>& CollectiblesChunk,
 	bool bReset,
 	bool bIsFinal,
 	bool bFromServer)
 {
-	if (!World || RequestId != LastMercerSpheresRequestId)
+	if (!World || RequestId != LastCollectiblesRequestId)
 	{
 		return;
 	}
 
 	if (bReset)
 	{
-		PendingMercerSpheres.Empty();
+		PendingCollectibles.Empty();
 	}
-	PendingMercerSpheres.Append(SpheresChunk);
+	PendingCollectibles.Append(CollectiblesChunk);
 
 	if (bIsFinal)
 	{
-		const bool bChanged = !AreMercerSphereListsEqual(CachedMercerSpheres, PendingMercerSpheres);
+		const bool bChanged = !AreCollectibleListsEqual(CachedCollectibles, PendingCollectibles);
 		if (bChanged)
 		{
-			CachedMercerSpheres = MoveTemp(PendingMercerSpheres);
+			CachedCollectibles = MoveTemp(PendingCollectibles);
 		}
 		else
 		{
-			PendingMercerSpheres.Empty();
+			PendingCollectibles.Empty();
 		}
 
-		if (bFinderModeActive && bShowMercerSpheres)
+		if (bFinderModeActive && bShowCollectibles)
 		{
-			if (bChanged || (CachedMercerSpheres.Num() > 0 && MercerSpherePins.Num() == 0))
+			const bool bWantsPins = (SelectedCollectibleMask != 0 && CachedCollectibles.Num() > 0);
+			if (bChanged || (bWantsPins && CollectiblePins.Num() == 0))
 			{
-				RebuildMercerSpherePins(World);
+				RebuildCollectiblePins(World);
 			}
 		}
 	}
 }
 
-void UMapItemFinderSubsystem::SetShowMercerSpheres(UWorld* World, bool bEnable)
+void UMapItemFinderSubsystem::SetShowCollectibles(UWorld* World, bool bEnable)
 {
-	bShowMercerSpheres = bEnable;
-	if (!bShowMercerSpheres)
+	bShowCollectibles = bEnable;
+	if (!bShowCollectibles)
 	{
-		ClearMercerSpherePins(World);
+		ClearCollectiblePins(World);
 		return;
 	}
 
-	if (World && bFinderModeActive)
+	if (World && bFinderModeActive && SelectedCollectibleMask != 0)
 	{
-		if (CachedMercerSpheres.Num() > 0)
+		if (CachedCollectibles.Num() > 0)
 		{
-			RebuildMercerSpherePins(World);
+			RebuildCollectiblePins(World);
 		}
-		RequestMercerSpheres(World);
+		RequestCollectibles(World);
 	}
 }
 
-void UMapItemFinderSubsystem::ClearMercerSpherePins(UWorld* World)
+void UMapItemFinderSubsystem::ToggleAllCollectibles(UWorld* World)
+{
+	if (IsAllCollectiblesSelected())
+	{
+		ClearCollectibleSelection(World);
+		return;
+	}
+
+	SelectedCollectibleMask = MapFinderCollectibles::AllKindsMask;
+	if (World && bFinderModeActive && bShowCollectibles)
+	{
+		RequestCollectibles(World);
+	}
+}
+
+void UMapItemFinderSubsystem::ClearCollectibleSelection(UWorld* World)
+{
+	SelectedCollectibleMask = 0;
+	++LastCollectiblesRequestId;
+	CachedCollectibles.Empty();
+	PendingCollectibles.Empty();
+	if (World)
+	{
+		ClearCollectiblePins(World);
+	}
+}
+
+void UMapItemFinderSubsystem::ToggleCollectibleFilter(UWorld* World, EMapFinderCollectibleKind Kind)
+{
+	const int32 Bit = MapFinderCollectibles::KindToMask(Kind);
+	if ((SelectedCollectibleMask & Bit) != 0)
+	{
+		SelectedCollectibleMask &= ~Bit;
+		++LastCollectiblesRequestId;
+		PendingCollectibles.Empty();
+		CachedCollectibles.RemoveAll([Kind](const FMapFinderCollectible& Item)
+		{
+			return Item.Kind == Kind;
+		});
+
+		if (World && bFinderModeActive && bShowCollectibles)
+		{
+			if (SelectedCollectibleMask == 0)
+			{
+				ClearCollectiblePins(World);
+			}
+			else
+			{
+				RebuildCollectiblePins(World);
+			}
+		}
+		return;
+	}
+
+	SelectedCollectibleMask |= Bit;
+	if (World && bFinderModeActive && bShowCollectibles)
+	{
+		RequestCollectibles(World);
+	}
+}
+
+bool UMapItemFinderSubsystem::IsAllCollectiblesSelected() const
+{
+	return (SelectedCollectibleMask & MapFinderCollectibles::AllKindsMask) == MapFinderCollectibles::AllKindsMask;
+}
+
+bool UMapItemFinderSubsystem::IsCollectibleFilterSelected(EMapFinderCollectibleKind Kind) const
+{
+	return (SelectedCollectibleMask & MapFinderCollectibles::KindToMask(Kind)) != 0;
+}
+
+void UMapItemFinderSubsystem::ClearCollectiblePins(UWorld* World)
 {
 	if (World)
 	{
 		if (AFGActorRepresentationManager* RepManager = AFGActorRepresentationManager::Get(World))
 		{
-			for (UMapItemFinderRepresentation* Pin : MercerSpherePins)
+			for (UMapItemFinderRepresentation* Pin : CollectiblePins)
 			{
 				if (IsValid(Pin))
 				{
@@ -541,10 +634,10 @@ void UMapItemFinderSubsystem::ClearMercerSpherePins(UWorld* World)
 			}
 		}
 	}
-	MercerSpherePins.Empty();
+	CollectiblePins.Empty();
 }
 
-void UMapItemFinderSubsystem::RebuildMercerSpherePins(UWorld* World)
+void UMapItemFinderSubsystem::RebuildCollectiblePins(UWorld* World)
 {
 	AFGActorRepresentationManager* RepManager = AFGActorRepresentationManager::Get(World);
 	if (!RepManager)
@@ -552,19 +645,44 @@ void UMapItemFinderSubsystem::RebuildMercerSpherePins(UWorld* World)
 		return;
 	}
 
-	ClearMercerSpherePins(World);
-
-	for (const FMapFinderMercerSphere& Sphere : CachedMercerSpheres)
+	TMap<FIntVector, ECompassViewDistance> SavedCompassDistances;
+	for (UMapItemFinderRepresentation* ExistingPin : CollectiblePins)
 	{
+		if (IsValid(ExistingPin) && ExistingPin->GetMapMarker().CompassViewDistance != ECompassViewDistance::CVD_Off)
+		{
+			SavedCompassDistances.Add(
+				QuantizePinLocation(ExistingPin->GetActorLocation()),
+				ExistingPin->GetMapMarker().CompassViewDistance);
+		}
+	}
+
+	ClearCollectiblePins(World);
+
+	if (SelectedCollectibleMask == 0)
+	{
+		return;
+	}
+
+	for (const FMapFinderCollectible& Collectible : CachedCollectibles)
+	{
+		if ((SelectedCollectibleMask & MapFinderCollectibles::KindToMask(Collectible.Kind)) == 0)
+		{
+			continue;
+		}
+
 		UMapItemFinderRepresentation* Pin = NewObject<UMapItemFinderRepresentation>(RepManager);
 		if (!Pin)
 		{
 			continue;
 		}
 
-		Pin->InitializeMercerSpherePin(World, Sphere);
+		Pin->InitializeCollectiblePin(World, Collectible);
+		if (const ECompassViewDistance* SavedDistance = SavedCompassDistances.Find(QuantizePinLocation(Collectible.Location)))
+		{
+			Pin->ApplyCompassViewDistance(*SavedDistance);
+		}
 		RepManager->AddRepresentation(Pin);
-		MercerSpherePins.Add(Pin);
+		CollectiblePins.Add(Pin);
 	}
 }
 
@@ -761,7 +879,7 @@ bool UMapItemFinderSubsystem::HandleLocalMapMarkerUpdate(UWorld* World, const FM
 
 	return TryUpdatePinList(ActivePins)
 		|| TryUpdatePinList(ResourceNodePins)
-		|| TryUpdatePinList(MercerSpherePins);
+		|| TryUpdatePinList(CollectiblePins);
 }
 
 void UMapItemFinderSubsystem::HandleMapOpened(UFGMapWidget* MapWidget)
@@ -793,9 +911,9 @@ void UMapItemFinderSubsystem::HandleMapOpened(UFGMapWidget* MapWidget)
 		{
 			RequestResourceNodes(World);
 		}
-		if (bShowMercerSpheres)
+		if (bShowCollectibles && SelectedCollectibleMask != 0)
 		{
-			RequestMercerSpheres(World);
+			RequestCollectibles(World);
 		}
 	}
 }

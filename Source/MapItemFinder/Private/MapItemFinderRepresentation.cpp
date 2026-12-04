@@ -20,6 +20,73 @@ namespace
 		}
 	}
 
+	FLinearColor ColorForCollectibleKind(EMapFinderCollectibleKind Kind)
+	{
+		switch (Kind)
+		{
+		case EMapFinderCollectibleKind::MercerSphere:
+			return FLinearColor(0.85f, 0.35f, 0.98f, 1.0f);
+		case EMapFinderCollectibleKind::Somersloop:
+			return FLinearColor(0.95f, 0.25f, 0.45f, 1.0f);
+		case EMapFinderCollectibleKind::PowerSlugBlue:
+			return FLinearColor(0.25f, 0.72f, 1.00f, 1.0f);
+		case EMapFinderCollectibleKind::PowerSlugYellow:
+			return FLinearColor(1.00f, 0.84f, 0.20f, 1.0f);
+		case EMapFinderCollectibleKind::PowerSlugPurple:
+			return FLinearColor(0.76f, 0.32f, 1.00f, 1.0f);
+		case EMapFinderCollectibleKind::CrashSite:
+			return FLinearColor(1.00f, 0.55f, 0.15f, 1.0f);
+		case EMapFinderCollectibleKind::BaconAgaric:
+			return FLinearColor(0.92f, 0.48f, 0.38f, 1.0f);
+		default:
+			return FLinearColor::White;
+		}
+	}
+
+	const TCHAR* DefaultNameForCollectibleKind(EMapFinderCollectibleKind Kind)
+	{
+		switch (Kind)
+		{
+		case EMapFinderCollectibleKind::MercerSphere:
+			return TEXT("Mercer Sphere");
+		case EMapFinderCollectibleKind::Somersloop:
+			return TEXT("Somersloop");
+		case EMapFinderCollectibleKind::PowerSlugBlue:
+			return TEXT("Blue Power Slug");
+		case EMapFinderCollectibleKind::PowerSlugYellow:
+			return TEXT("Yellow Power Slug");
+		case EMapFinderCollectibleKind::PowerSlugPurple:
+			return TEXT("Purple Power Slug");
+		case EMapFinderCollectibleKind::CrashSite:
+			return TEXT("Hard Drive");
+		case EMapFinderCollectibleKind::BaconAgaric:
+			return TEXT("Bacon Agaric");
+		default:
+			return TEXT("Collectible");
+		}
+	}
+
+	const TCHAR* CategoryForCollectibleKind(EMapFinderCollectibleKind Kind)
+	{
+		switch (Kind)
+		{
+		case EMapFinderCollectibleKind::MercerSphere:
+			return TEXT("Mercer Spheres");
+		case EMapFinderCollectibleKind::Somersloop:
+			return TEXT("Somersloops");
+		case EMapFinderCollectibleKind::PowerSlugBlue:
+		case EMapFinderCollectibleKind::PowerSlugYellow:
+		case EMapFinderCollectibleKind::PowerSlugPurple:
+			return TEXT("Power Slugs");
+		case EMapFinderCollectibleKind::CrashSite:
+			return TEXT("Crash Sites");
+		case EMapFinderCollectibleKind::BaconAgaric:
+			return TEXT("Bacon Agaric");
+		default:
+			return TEXT("Collectibles");
+		}
+	}
+
 	UTexture2D* GetItemIconTexture(TSubclassOf<UFGItemDescriptor> InItemClass)
 	{
 		if (!InItemClass)
@@ -189,31 +256,38 @@ void UMapItemFinderRepresentation::InitializeResourceNodePin(
 	SetRepresentationID(Marker.MarkerGUID);
 }
 
-void UMapItemFinderRepresentation::InitializeMercerSpherePin(
+void UMapItemFinderRepresentation::InitializeCollectiblePin(
 	UWorld* World,
-	const FMapFinderMercerSphere& InSphere)
+	const FMapFinderCollectible& InCollectible)
 {
-	ItemClass = InSphere.ItemClass;
+	ItemClass = InCollectible.ItemClass;
 	CachedIconTexture = GetItemIconTexture(ItemClass);
 
 	const FString ItemName = ItemClass
 		? UFGItemDescriptor::GetItemName(ItemClass).ToString()
-		: TEXT("Mercer Sphere");
+		: FString(DefaultNameForCollectibleKind(InCollectible.Kind));
 
 	FString FullLabel;
-	if (InSphere.bInStorage)
+	if (InCollectible.bInStorage)
 	{
 		PinScale = 1.15f;
-		PinColor = InSphere.bInDepot
+		PinColor = InCollectible.bInDepot
 			? ColorForKind(EMapFinderResultKind::DimensionalDepot)
 			: ColorForKind(EMapFinderResultKind::Stored);
-		const TCHAR* Tag = InSphere.bInDepot ? TEXT("[Depot]") : TEXT("[Stored]");
-		FullLabel = FString::Printf(TEXT("%s — %s (%d)"), *ItemName, Tag, InSphere.Count);
+		const TCHAR* Tag = InCollectible.bInDepot ? TEXT("[Depot]") : TEXT("[Stored]");
+		FullLabel = FString::Printf(TEXT("%s — %s (%d)"), *ItemName, Tag, InCollectible.Count);
+	}
+	else if (InCollectible.Kind == EMapFinderCollectibleKind::CrashSite)
+	{
+		PinScale = 1.05f;
+		PinColor = ColorForCollectibleKind(InCollectible.Kind);
+		const FString StatusDetail = InCollectible.Detail.IsEmpty() ? TEXT("Unlooted") : InCollectible.Detail;
+		FullLabel = FString::Printf(TEXT("Crash Site (%s)"), *StatusDetail);
 	}
 	else
 	{
 		PinScale = 1.0f;
-		PinColor = FLinearColor(0.85f, 0.35f, 0.98f, 1.0f);
+		PinColor = ColorForCollectibleKind(InCollectible.Kind);
 		FullLabel = FString::Printf(TEXT("%s (Uncollected)"), *ItemName);
 	}
 
@@ -223,9 +297,9 @@ void UMapItemFinderRepresentation::InitializeMercerSpherePin(
 
 	FMapMarker Marker;
 	Marker.MarkerGUID = FGuid::NewGuid();
-	Marker.Location = InSphere.Location;
+	Marker.Location = InCollectible.Location;
 	Marker.Name = FullLabel;
-	Marker.CategoryName = TEXT("Mercer Spheres");
+	Marker.CategoryName = CategoryForCollectibleKind(InCollectible.Kind);
 	Marker.MapMarkerType = ERepresentationType::RT_MapMarker;
 	Marker.IconID = (ResolvedIconId != INDEX_NONE) ? ResolvedIconId : 0;
 	Marker.Color = PinColor;
@@ -236,8 +310,8 @@ void UMapItemFinderRepresentation::InitializeMercerSpherePin(
 
 	mIsLocal = true;
 	mIsStatic = true;
-	mLocalActorLocation = InSphere.Location;
-	mActorLocation = InSphere.Location;
+	mLocalActorLocation = InCollectible.Location;
+	mActorLocation = InCollectible.Location;
 	if (CachedIconTexture)
 	{
 		mRepresentationTexture = CachedIconTexture;

@@ -11,7 +11,7 @@ public:
 
 	static TArray<FMapFinderResourceNode> ScanResourceNodes(UWorld* World);
 
-	static TArray<FMapFinderMercerSphere> ScanMercerSpheres(UWorld* World);
+	static TArray<FMapFinderCollectible> ScanCollectibles(UWorld* World, int32 KindMask);
 
 	static TArray<FMapFinderCluster> ScanWorldForItem(
 		UWorld* World,

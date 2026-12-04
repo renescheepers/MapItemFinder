@@ -107,7 +107,7 @@ void SMapItemFinderOverlay::Construct(const FArguments& InArgs)
 	const bool bInitialProduced = SubsystemPtr.IsValid() ? SubsystemPtr->GetShowProduced() : true;
 	const bool bInitialStored = SubsystemPtr.IsValid() ? SubsystemPtr->GetShowStored() : true;
 	const bool bInitialNodes = SubsystemPtr.IsValid() ? SubsystemPtr->GetShowResourceNodes() : false;
-	const bool bInitialMercer = SubsystemPtr.IsValid() ? SubsystemPtr->GetShowMercerSpheres() : false;
+	const bool bInitialCollectibles = SubsystemPtr.IsValid() ? SubsystemPtr->GetShowCollectibles() : false;
 	const FSlateBrush* WhiteBrush = FCoreStyle::Get().GetBrush("WhiteBrush");
 
 	ChildSlot
@@ -247,11 +247,11 @@ void SMapItemFinderOverlay::Construct(const FArguments& InArgs)
 									.FillWidth(1.0f)
 									[
 										SNew(SCheckBox)
-										.IsChecked(bInitialMercer ? ECheckBoxState::Checked : ECheckBoxState::Unchecked)
-										.OnCheckStateChanged(this, &SMapItemFinderOverlay::OnMercerSpheresCheckChanged)
+										.IsChecked(bInitialCollectibles ? ECheckBoxState::Checked : ECheckBoxState::Unchecked)
+										.OnCheckStateChanged(this, &SMapItemFinderOverlay::OnCollectiblesCheckChanged)
 										[
 											SNew(STextBlock)
-											.Text(FText::FromString(TEXT("Mercer Spheres")))
+											.Text(FText::FromString(TEXT("Collectibles")))
 											.ColorAndOpacity(ColorTextPrimary)
 										]
 									]
@@ -276,6 +276,29 @@ void SMapItemFinderOverlay::Construct(const FArguments& InArgs)
 								.Padding(FMargin(8.0f, 6.0f))
 								[
 									SAssignNew(ResourceNodeFilterBox, SWrapBox)
+									.UseAllottedSize(true)
+									.InnerSlotPadding(FVector2D(4.0f, 4.0f))
+								]
+							]
+
+							// Collectibles filter chips (shown when Collectibles is checked)
+							+ SVerticalBox::Slot()
+							.AutoHeight()
+							[
+								SNew(SVerticalBox)
+								.Visibility(this, &SMapItemFinderOverlay::GetCollectibleFilterVisibility)
+
+								+ SVerticalBox::Slot()
+								.AutoHeight()
+								[
+									MakeSectionHeader(TEXT("Collectibles"))
+								]
+
+								+ SVerticalBox::Slot()
+								.AutoHeight()
+								.Padding(FMargin(8.0f, 6.0f))
+								[
+									SAssignNew(CollectibleFilterBox, SWrapBox)
 									.UseAllottedSize(true)
 									.InnerSlotPadding(FVector2D(4.0f, 4.0f))
 								]
@@ -343,6 +366,8 @@ void SMapItemFinderOverlay::Construct(const FArguments& InArgs)
 			]
 		]
 	];
+
+	RebuildCollectibleFilterBar();
 
 	if (UMapItemFinderSubsystem* Subsystem = SubsystemPtr.Get())
 	{
@@ -528,6 +553,69 @@ void SMapItemFinderOverlay::RebuildResourceNodeFilterBar(const TArray<FMapFinder
 	}
 }
 
+void SMapItemFinderOverlay::RebuildCollectibleFilterBar()
+{
+	if (!CollectibleFilterBox.IsValid())
+	{
+		return;
+	}
+
+	CollectibleFilterBox->ClearChildren();
+
+	CollectibleFilterBox->AddSlot()
+	[
+		SNew(SButton)
+		.ButtonStyle(&GetFlatButtonStyle())
+		.ContentPadding(FMargin(6.0f, 3.0f))
+		.ButtonColorAndOpacity(FSlateColor(FLinearColor::FromSRGBColor(FColor(86, 62, 62, 255))))
+		.OnClicked(this, &SMapItemFinderOverlay::OnClearCollectibleFilterClicked)
+		[
+			SNew(STextBlock)
+			.Text(FText::FromString(TEXT("None")))
+			.ColorAndOpacity(ColorTextPrimary)
+		]
+	];
+
+	CollectibleFilterBox->AddSlot()
+	[
+		SNew(SButton)
+		.ButtonStyle(&GetFlatButtonStyle())
+		.ContentPadding(FMargin(6.0f, 3.0f))
+		.ButtonColorAndOpacity(this, &SMapItemFinderOverlay::GetAllCollectiblesButtonColor)
+		.OnClicked(this, &SMapItemFinderOverlay::OnToggleAllCollectiblesClicked)
+		[
+			SNew(STextBlock)
+			.Text(FText::FromString(TEXT("All")))
+			.ColorAndOpacity(ColorTextPrimary)
+		]
+	];
+
+	auto AddCollectibleChip = [this](const TCHAR* Label, EMapFinderCollectibleKind Kind)
+	{
+		CollectibleFilterBox->AddSlot()
+		[
+			SNew(SButton)
+			.ButtonStyle(&GetFlatButtonStyle())
+			.ContentPadding(FMargin(6.0f, 3.0f))
+			.ButtonColorAndOpacity(this, &SMapItemFinderOverlay::GetCollectibleFilterButtonColor, Kind)
+			.OnClicked(this, &SMapItemFinderOverlay::OnSelectCollectibleFilter, Kind)
+			[
+				SNew(STextBlock)
+				.Text(FText::FromString(Label))
+				.ColorAndOpacity(ColorTextPrimary)
+			]
+		];
+	};
+
+	AddCollectibleChip(TEXT("Mercer Spheres"), EMapFinderCollectibleKind::MercerSphere);
+	AddCollectibleChip(TEXT("Somersloops"), EMapFinderCollectibleKind::Somersloop);
+	AddCollectibleChip(TEXT("Blue Slugs"), EMapFinderCollectibleKind::PowerSlugBlue);
+	AddCollectibleChip(TEXT("Yellow Slugs"), EMapFinderCollectibleKind::PowerSlugYellow);
+	AddCollectibleChip(TEXT("Purple Slugs"), EMapFinderCollectibleKind::PowerSlugPurple);
+	AddCollectibleChip(TEXT("Crash Sites"), EMapFinderCollectibleKind::CrashSite);
+	AddCollectibleChip(TEXT("Bacon Agaric"), EMapFinderCollectibleKind::BaconAgaric);
+}
+
 void SMapItemFinderOverlay::UpdateFilteredItems(const FString& Query)
 {
 	FilteredItems.Empty();
@@ -699,6 +787,33 @@ FReply SMapItemFinderOverlay::OnClearNodeResourceFilterClicked()
 	return FReply::Handled();
 }
 
+FReply SMapItemFinderOverlay::OnSelectCollectibleFilter(EMapFinderCollectibleKind Kind)
+{
+	if (UMapItemFinderSubsystem* Subsystem = SubsystemPtr.Get())
+	{
+		Subsystem->ToggleCollectibleFilter(WorldPtr.Get(), Kind);
+	}
+	return FReply::Handled();
+}
+
+FReply SMapItemFinderOverlay::OnToggleAllCollectiblesClicked()
+{
+	if (UMapItemFinderSubsystem* Subsystem = SubsystemPtr.Get())
+	{
+		Subsystem->ToggleAllCollectibles(WorldPtr.Get());
+	}
+	return FReply::Handled();
+}
+
+FReply SMapItemFinderOverlay::OnClearCollectibleFilterClicked()
+{
+	if (UMapItemFinderSubsystem* Subsystem = SubsystemPtr.Get())
+	{
+		Subsystem->ClearCollectibleSelection(WorldPtr.Get());
+	}
+	return FReply::Handled();
+}
+
 void SMapItemFinderOverlay::OnSearchTextChanged(const FText& NewText)
 {
 	UpdateFilteredItems(NewText.ToString());
@@ -836,11 +951,11 @@ void SMapItemFinderOverlay::OnResourceNodesCheckChanged(ECheckBoxState NewState)
 	}
 }
 
-void SMapItemFinderOverlay::OnMercerSpheresCheckChanged(ECheckBoxState NewState)
+void SMapItemFinderOverlay::OnCollectiblesCheckChanged(ECheckBoxState NewState)
 {
 	if (UMapItemFinderSubsystem* Subsystem = SubsystemPtr.Get())
 	{
-		Subsystem->SetShowMercerSpheres(WorldPtr.Get(), NewState == ECheckBoxState::Checked);
+		Subsystem->SetShowCollectibles(WorldPtr.Get(), NewState == ECheckBoxState::Checked);
 	}
 }
 
@@ -854,6 +969,13 @@ EVisibility SMapItemFinderOverlay::GetFinderPanelVisibility() const
 EVisibility SMapItemFinderOverlay::GetResourceNodeFilterVisibility() const
 {
 	return (SubsystemPtr.IsValid() && SubsystemPtr->IsFinderModeActive() && SubsystemPtr->GetShowResourceNodes())
+		? EVisibility::Visible
+		: EVisibility::Collapsed;
+}
+
+EVisibility SMapItemFinderOverlay::GetCollectibleFilterVisibility() const
+{
+	return (SubsystemPtr.IsValid() && SubsystemPtr->IsFinderModeActive() && SubsystemPtr->GetShowCollectibles())
 		? EVisibility::Visible
 		: EVisibility::Collapsed;
 }
@@ -873,6 +995,23 @@ FSlateColor SMapItemFinderOverlay::GetNodeFilterButtonColor(TSubclassOf<UFGItemD
 {
 	const bool bIsSelected = SubsystemPtr.IsValid()
 		&& SubsystemPtr->IsResourceNodeFilterSelected(ResourceClass);
+	return bIsSelected
+		? FSlateColor(ColorAccentOrange)
+		: FSlateColor(ColorChipUnselected);
+}
+
+FSlateColor SMapItemFinderOverlay::GetAllCollectiblesButtonColor() const
+{
+	const bool bIsSelected = SubsystemPtr.IsValid() && SubsystemPtr->IsAllCollectiblesSelected();
+	return bIsSelected
+		? FSlateColor(ColorAccentOrange)
+		: FSlateColor(ColorChipUnselected);
+}
+
+FSlateColor SMapItemFinderOverlay::GetCollectibleFilterButtonColor(EMapFinderCollectibleKind Kind) const
+{
+	const bool bIsSelected = SubsystemPtr.IsValid()
+		&& SubsystemPtr->IsCollectibleFilterSelected(Kind);
 	return bIsSelected
 		? FSlateColor(ColorAccentOrange)
 		: FSlateColor(ColorChipUnselected);

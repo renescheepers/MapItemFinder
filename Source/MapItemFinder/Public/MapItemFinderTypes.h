@@ -68,8 +68,37 @@ struct MAPITEMFINDER_API FMapFinderResourceNode
 	bool bOccupied = false;
 };
 
+UENUM(BlueprintType)
+enum class EMapFinderCollectibleKind : uint8
+{
+	MercerSphere,
+	Somersloop,
+	PowerSlugBlue,
+	PowerSlugYellow,
+	PowerSlugPurple,
+	CrashSite,
+	BaconAgaric
+};
+
+namespace MapFinderCollectibles
+{
+	constexpr int32 KindToMask(EMapFinderCollectibleKind Kind)
+	{
+		return 1 << static_cast<int32>(Kind);
+	}
+
+	constexpr int32 AllKindsMask =
+		KindToMask(EMapFinderCollectibleKind::MercerSphere)
+		| KindToMask(EMapFinderCollectibleKind::Somersloop)
+		| KindToMask(EMapFinderCollectibleKind::PowerSlugBlue)
+		| KindToMask(EMapFinderCollectibleKind::PowerSlugYellow)
+		| KindToMask(EMapFinderCollectibleKind::PowerSlugPurple)
+		| KindToMask(EMapFinderCollectibleKind::CrashSite)
+		| KindToMask(EMapFinderCollectibleKind::BaconAgaric);
+}
+
 USTRUCT(BlueprintType)
-struct MAPITEMFINDER_API FMapFinderMercerSphere
+struct MAPITEMFINDER_API FMapFinderCollectible
 {
 	GENERATED_BODY()
 
@@ -80,6 +109,9 @@ struct MAPITEMFINDER_API FMapFinderMercerSphere
 	TSubclassOf<UFGItemDescriptor> ItemClass;
 
 	UPROPERTY()
+	EMapFinderCollectibleKind Kind = EMapFinderCollectibleKind::MercerSphere;
+
+	UPROPERTY()
 	int32 Count = 1;
 
 	UPROPERTY()
@@ -87,4 +119,10 @@ struct MAPITEMFINDER_API FMapFinderMercerSphere
 
 	UPROPERTY()
 	bool bInDepot = false;
+
+	UPROPERTY()
+	bool bOpened = false;
+
+	UPROPERTY()
+	FString Detail;
 };

@@ -38,6 +38,7 @@ public:
 private:
 	void RebuildProducedItemEntries(const TArray<FMapFinderProducedItem>& ProducedItems);
 	void RebuildResourceNodeFilterBar(const TArray<FMapFinderResourceNode>& Nodes);
+	void RebuildCollectibleFilterBar();
 	void UpdateFilteredItems(const FString& Query);
 	void ToggleItem(const TSharedPtr<FMapFinderItemEntry>& Entry);
 	void RefreshStatusText(bool bFromServer);
@@ -54,6 +55,9 @@ private:
 	FReply OnClearClicked();
 	FReply OnSelectNodeResourceFilter(TSubclassOf<UFGItemDescriptor> ResourceClass);
 	FReply OnClearNodeResourceFilterClicked();
+	FReply OnSelectCollectibleFilter(EMapFinderCollectibleKind Kind);
+	FReply OnToggleAllCollectiblesClicked();
+	FReply OnClearCollectibleFilterClicked();
 
 	void OnSearchTextChanged(const FText& NewText);
 	void OnSearchTextCommitted(const FText& NewText, ETextCommit::Type CommitType);
@@ -66,13 +70,16 @@ private:
 	void OnProducedCheckChanged(ECheckBoxState NewState);
 	void OnStoredCheckChanged(ECheckBoxState NewState);
 	void OnResourceNodesCheckChanged(ECheckBoxState NewState);
-	void OnMercerSpheresCheckChanged(ECheckBoxState NewState);
+	void OnCollectiblesCheckChanged(ECheckBoxState NewState);
 
 	EVisibility GetFinderPanelVisibility() const;
 	EVisibility GetResourceNodeFilterVisibility() const;
+	EVisibility GetCollectibleFilterVisibility() const;
 	FText GetToggleFinderButtonText() const;
 	FSlateColor GetToggleFinderButtonColor() const;
 	FSlateColor GetNodeFilterButtonColor(TSubclassOf<UFGItemDescriptor> ResourceClass) const;
+	FSlateColor GetAllCollectiblesButtonColor() const;
+	FSlateColor GetCollectibleFilterButtonColor(EMapFinderCollectibleKind Kind) const;
 
 	TWeakObjectPtr<UWorld> WorldPtr;
 	TWeakObjectPtr<UMapItemFinderSubsystem> SubsystemPtr;
@@ -87,6 +94,7 @@ private:
 	TSharedPtr<SListView<TSharedPtr<FMapFinderItemEntry>>> ResultsListView;
 	TSharedPtr<STextBlock> StatusText;
 	TSharedPtr<SWrapBox> ResourceNodeFilterBox;
+	TSharedPtr<SWrapBox> CollectibleFilterBox;
 };
 
 #endif

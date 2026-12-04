@@ -21,9 +21,9 @@ public:
 		UWorld* World,
 		const FMapFinderResourceNode& InNode);
 
-	void InitializeMercerSpherePin(
+	void InitializeCollectiblePin(
 		UWorld* World,
-		const FMapFinderMercerSphere& InSphere);
+		const FMapFinderCollectible& InCollectible);
 
 	void ApplyCompassViewDistance(ECompassViewDistance InDistance);
 

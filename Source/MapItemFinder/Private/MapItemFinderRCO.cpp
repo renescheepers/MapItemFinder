@@ -92,7 +92,7 @@ void UMapItemFinderRCO::Client_ReceiveResourceNodesChunk_Implementation(
 	}
 }
 
-void UMapItemFinderRCO::Server_RequestMercerSpheres_Implementation(int32 RequestId)
+void UMapItemFinderRCO::Server_RequestCollectibles_Implementation(int32 RequestId, int32 KindMask)
 {
 	UWorld* World = GetWorld();
 	if (!World)
@@ -100,29 +100,29 @@ void UMapItemFinderRCO::Server_RequestMercerSpheres_Implementation(int32 Request
 		return;
 	}
 
-	const TArray<FMapFinderMercerSphere> AllSpheres = FMapItemFinderScanner::ScanMercerSpheres(World);
+	const TArray<FMapFinderCollectible> AllCollectibles = FMapItemFinderScanner::ScanCollectibles(World, KindMask);
 	constexpr int32 ChunkSize = 120;
 
-	if (AllSpheres.Num() == 0)
+	if (AllCollectibles.Num() == 0)
 	{
-		Client_ReceiveMercerSpheresChunk(RequestId, AllSpheres, true, true);
+		Client_ReceiveCollectiblesChunk(RequestId, AllCollectibles, true, true);
 		return;
 	}
 
-	for (int32 Start = 0; Start < AllSpheres.Num(); Start += ChunkSize)
+	for (int32 Start = 0; Start < AllCollectibles.Num(); Start += ChunkSize)
 	{
-		const int32 Count = FMath::Min(ChunkSize, AllSpheres.Num() - Start);
-		TArray<FMapFinderMercerSphere> Chunk;
-		Chunk.Append(AllSpheres.GetData() + Start, Count);
+		const int32 Count = FMath::Min(ChunkSize, AllCollectibles.Num() - Start);
+		TArray<FMapFinderCollectible> Chunk;
+		Chunk.Append(AllCollectibles.GetData() + Start, Count);
 		const bool bReset = (Start == 0);
-		const bool bIsFinal = (Start + Count >= AllSpheres.Num());
-		Client_ReceiveMercerSpheresChunk(RequestId, Chunk, bReset, bIsFinal);
+		const bool bIsFinal = (Start + Count >= AllCollectibles.Num());
+		Client_ReceiveCollectiblesChunk(RequestId, Chunk, bReset, bIsFinal);
 	}
 }
 
-void UMapItemFinderRCO::Client_ReceiveMercerSpheresChunk_Implementation(
+void UMapItemFinderRCO::Client_ReceiveCollectiblesChunk_Implementation(
 	int32 RequestId,
-	const TArray<FMapFinderMercerSphere>& SpheresChunk,
+	const TArray<FMapFinderCollectible>& CollectiblesChunk,
 	bool bReset,
 	bool bIsFinal)
 {
@@ -136,7 +136,7 @@ void UMapItemFinderRCO::Client_ReceiveMercerSpheresChunk_Implementation(
 	{
 		if (UMapItemFinderSubsystem* Subsystem = GameInstance->GetSubsystem<UMapItemFinderSubsystem>())
 		{
-			Subsystem->HandleMercerSpheresChunk(World, RequestId, SpheresChunk, bReset, bIsFinal, true);
+			Subsystem->HandleCollectiblesChunk(World, RequestId, CollectiblesChunk, bReset, bIsFinal, true);
 		}
 	}
 }

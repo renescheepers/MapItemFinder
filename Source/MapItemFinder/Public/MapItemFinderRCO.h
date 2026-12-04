@@ -33,12 +33,12 @@ public:
 		bool bIsFinal);
 
 	UFUNCTION(Server, Reliable)
-	void Server_RequestMercerSpheres(int32 RequestId);
+	void Server_RequestCollectibles(int32 RequestId, int32 KindMask);
 
 	UFUNCTION(Client, Reliable)
-	void Client_ReceiveMercerSpheresChunk(
+	void Client_ReceiveCollectiblesChunk(
 		int32 RequestId,
-		const TArray<FMapFinderMercerSphere>& SpheresChunk,
+		const TArray<FMapFinderCollectible>& CollectiblesChunk,
 		bool bReset,
 		bool bIsFinal);
 
