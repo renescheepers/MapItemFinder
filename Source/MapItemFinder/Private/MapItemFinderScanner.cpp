@@ -533,6 +533,73 @@ TArray<FMapFinderCollectible> FMapItemFinderScanner::ScanCollectibles(UWorld* Wo
 				OutCollectibles.Add(MoveTemp(Entry));
 			}
 		}
+
+		// Cluster dense world Bacon Agaric patches (within 50m) so toggling doesn't create/destroy 1500+ overlapping pins
+		if ((PickupKindsMask & MapFinderCollectibles::KindToMask(EMapFinderCollectibleKind::BaconAgaric)) != 0)
+		{
+			struct FBaconPatch
+			{
+				FVector SumLocation = FVector::ZeroVector;
+				int32 NodeCount = 0;
+				int32 ItemCount = 0;
+				TSubclassOf<UFGItemDescriptor> ItemClass;
+			};
+
+			constexpr float PatchRadiusSq = 5000.0f * 5000.0f;
+			TArray<FBaconPatch> Patches;
+			TArray<FMapFinderCollectible> NonBacon;
+			NonBacon.Reserve(OutCollectibles.Num());
+
+			for (FMapFinderCollectible& Item : OutCollectibles)
+			{
+				if (Item.Kind != EMapFinderCollectibleKind::BaconAgaric || Item.bInStorage)
+				{
+					NonBacon.Add(MoveTemp(Item));
+					continue;
+				}
+
+				const FVector Loc = FVector(Item.Location);
+				bool bMerged = false;
+				for (FBaconPatch& Patch : Patches)
+				{
+					const FVector Centroid = Patch.SumLocation / static_cast<double>(Patch.NodeCount);
+					if (FVector::DistSquared(Centroid, Loc) <= PatchRadiusSq)
+					{
+						Patch.SumLocation += Loc;
+						Patch.NodeCount += 1;
+						Patch.ItemCount += FMath::Max(1, Item.Count);
+						if (!Patch.ItemClass && Item.ItemClass)
+						{
+							Patch.ItemClass = Item.ItemClass;
+						}
+						bMerged = true;
+						break;
+					}
+				}
+
+				if (!bMerged)
+				{
+					FBaconPatch NewPatch;
+					NewPatch.SumLocation = Loc;
+					NewPatch.NodeCount = 1;
+					NewPatch.ItemCount = FMath::Max(1, Item.Count);
+					NewPatch.ItemClass = Item.ItemClass;
+					Patches.Add(MoveTemp(NewPatch));
+				}
+			}
+
+			OutCollectibles = MoveTemp(NonBacon);
+			OutCollectibles.Reserve(OutCollectibles.Num() + Patches.Num());
+			for (const FBaconPatch& Patch : Patches)
+			{
+				FMapFinderCollectible Entry;
+				Entry.Location = Patch.SumLocation / static_cast<double>(Patch.NodeCount);
+				Entry.ItemClass = Patch.ItemClass;
+				Entry.Kind = EMapFinderCollectibleKind::BaconAgaric;
+				Entry.Count = Patch.ItemCount;
+				OutCollectibles.Add(MoveTemp(Entry));
+			}
+		}
 	}
 
 	if ((KindMask & MapFinderCollectibles::KindToMask(EMapFinderCollectibleKind::CrashSite)) != 0)

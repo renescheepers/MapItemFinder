@@ -288,7 +288,9 @@ void UMapItemFinderRepresentation::InitializeCollectiblePin(
 	{
 		PinScale = 1.0f;
 		PinColor = ColorForCollectibleKind(InCollectible.Kind);
-		FullLabel = FString::Printf(TEXT("%s (Uncollected)"), *ItemName);
+		FullLabel = InCollectible.Count > 1
+			? FString::Printf(TEXT("%s (%dx Uncollected)"), *ItemName, InCollectible.Count)
+			: FString::Printf(TEXT("%s (Uncollected)"), *ItemName);
 	}
 
 	PinText = FText::FromString(FullLabel);

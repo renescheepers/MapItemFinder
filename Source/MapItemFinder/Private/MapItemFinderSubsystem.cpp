@@ -625,8 +625,9 @@ void UMapItemFinderSubsystem::ClearCollectiblePins(UWorld* World)
 	{
 		if (AFGActorRepresentationManager* RepManager = AFGActorRepresentationManager::Get(World))
 		{
-			for (UMapItemFinderRepresentation* Pin : CollectiblePins)
+			for (int32 Index = CollectiblePins.Num() - 1; Index >= 0; --Index)
 			{
+				UMapItemFinderRepresentation* Pin = CollectiblePins[Index];
 				if (IsValid(Pin))
 				{
 					RepManager->RemoveRepresentation(Pin);
